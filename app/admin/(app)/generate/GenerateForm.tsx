@@ -38,9 +38,6 @@ export type LLMInfo = { provider: string; model: string; configured: boolean };
 
 const COUNT_PRESETS = [5, 10, 15, 20];
 const MAX_PDF_MB = 10;
-/** File types the server can read (lib/extract.ts). Old .doc/.ppt/.xls get a helpful server error. */
-const FILE_EXTENSIONS = ["pdf", "docx", "pptx", "xlsx", "odt", "odp", "ods", "odg", "rtf", "csv", "md", "markdown", "html", "htm", "epub", "tex", "txt", "doc", "ppt", "xls"];
-const ACCEPT = FILE_EXTENSIONS.map((e) => `.${e}`).join(",");
 
 export default function GenerateForm({ llm }: { llm: LLMInfo }) {
   const router = useRouter();
@@ -60,6 +57,7 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
   const [copied, setCopied] = useState(false);
   const [formatMsg, setFormatMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
 
   const notesChars = notesMode === "pdf" ? pdf.text.length : text.trim().length;
@@ -81,10 +79,12 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
   const countOk = Number.isInteger(count) && count >= 1 && count <= 30;
   const ready = Boolean(title.trim()) && hasNotes && (source === "llm" ? countOk && llm.configured : jsonCheck?.ok === true);
 
+  // submit the quiz after it has been filled
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!ready) return;
     setBusy(true);
+    setError(null);
     const form = new FormData();
     form.set("mode", source);
     form.set("title", title.trim());
@@ -126,12 +126,13 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
       );
       router.push(`/admin/lectures/${lectureId}`);
     } catch (err) {
-      toast.error((err as Error).message);
+      setError((err as Error).message);
       setBusy(false);
       setProgress(null);
     }
   }
 
+  // pdf selection
   const notesText = notesMode === "pdf" ? pdf.text : text.trim();
 
   async function choosePdf(f: File | null) {
@@ -143,7 +144,7 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
     try {
       const res = await fetch("/api/admin/extract-text", { method: "POST", body: form });
       const data = await res.json().catch(() => ({ error: `Server error (${res.status}).` }));
-      if (!res.ok) throw new Error(data.error ?? "Could not read that file.");
+      if (!res.ok) throw new Error(data.error ?? "Could not read the PDF.");
       // Ignore the result if another file was chosen meanwhile.
       setPdf((cur) => (cur.name === f.name ? { status: "ok", text: data.text as string, name: f.name } : cur));
     } catch (err) {
@@ -196,7 +197,7 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
       done: hasNotes,
       detail:
         notesMode === "pdf" && pdf.status === "reading"
-          ? "Reading file…"
+          ? "Reading PDF…"
           : notesChars > 0
             ? `${notesWords.toLocaleString()} words`
             : undefined,
@@ -252,7 +253,7 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
             <div className="segmented" role="tablist" aria-label="Notes format">
               {(
                 [
-                  ["pdf", "Upload file", <UploadIcon key="i" />],
+                  ["pdf", "Upload PDF", <UploadIcon key="i" />],
                   ["text", "Paste text", <TextIcon key="i" />],
                 ] as const
               ).map(([m, label, icon]) => (
@@ -307,7 +308,7 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
                 <p className="text-sm font-semibold text-ink">Use the exact study prompt</p>
                 <p className="mt-1 text-xs text-stone-600">
                   Copies the same instructions the built-in AI uses, plus your title and notes, so imported questions are made the same way.
-                  {notesMode === "pdf" && pdf.status === "reading" && " Reading the file…"}
+                  {notesMode === "pdf" && pdf.status === "reading" && " Reading the PDF…"}
                   {!notesText && pdf.status !== "reading" && " Add your notes first."}
                 </p>
                 <button type="button" onClick={copyPrompt} disabled={!notesText} className="btn-secondary mt-3">
@@ -365,7 +366,9 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
 
       {/* Summary + action: sticky beside the form on wide screens, after it on phones. */}
       <aside className="card space-y-5 lg:sticky lg:top-8">
-        {(
+        {busy && progress ? (
+          <GenerationProgress progress={progress} />
+        ) : (
           <>
             <div>
               <p className="label">Ready to {source === "llm" ? "generate" : "import"}?</p>
@@ -403,6 +406,12 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
               </div>
             )}
 
+            {error && (
+              <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
+                {error}
+              </p>
+            )}
+
             <button type="submit" disabled={!ready || busy} className="btn-primary w-full py-3">
               {source === "llm" ? <SparklesIcon /> : <CodeIcon />}
               {source === "llm" ? (busy ? "Generating…" : `Generate ${countOk ? count : ""} questions`) : busy ? "Importing…" : "Import questions"}
@@ -411,15 +420,6 @@ export default function GenerateForm({ llm }: { llm: LLMInfo }) {
           </>
         )}
       </aside>
-
-      {/* While generating: a loading toast at the top centre of the screen. The page behind stays visible. */}
-      {busy && progress && (
-        <div className="pointer-events-none fixed inset-x-4 top-4 z-[60] flex justify-center">
-          <div role="status" className="toast-in card pointer-events-auto w-full max-w-md !p-4 shadow-lg">
-            <GenerationProgress progress={progress} />
-          </div>
-        </div>
-      )}
     </form>
   );
 }
@@ -538,13 +538,12 @@ function PdfDropzone({
 
   function take(f: File | undefined | null) {
     if (!f) return;
-    const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!FILE_EXTENSIONS.includes(ext)) {
-      toast.error("That file type isn't supported. Use PDF, Word, PowerPoint, Excel or a text file, or paste the text instead.");
+    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
+      toast.error("That isn't a PDF. Choose a .pdf file, or paste the text instead.");
       return;
     }
     if (f.size > MAX_PDF_MB * 1024 * 1024) {
-      toast.error(`That file is larger than ${MAX_PDF_MB} MB. Paste the text instead.`);
+      toast.error(`That PDF is larger than ${MAX_PDF_MB} MB. Paste the text instead.`);
       return;
     }
     onFile(f);
@@ -571,7 +570,7 @@ function PdfDropzone({
               onFile(null);
               if (inputRef.current) inputRef.current.value = "";
             }}
-            aria-label="Remove file"
+            aria-label="Remove PDF"
             className="rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-ink"
           >
             <XIcon />
@@ -603,7 +602,7 @@ function PdfDropzone({
       }}
       role="button"
       tabIndex={0}
-      aria-label="Upload a file of the lecture notes"
+      aria-label="Upload a PDF of the lecture notes"
       className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-10 text-center transition ${
         dragging ? "border-brand-500 bg-brand-50" : "border-stone-300 bg-stone-50/60 hover:border-brand-400 hover:bg-brand-50/40"
       }`}
@@ -612,13 +611,13 @@ function PdfDropzone({
         <UploadIcon />
       </span>
       <p className="mt-3 text-sm font-semibold text-ink">
-        {dragging ? "Drop the file here" : <>Drag a file here, or <span className="text-brand-600">browse</span></>}
+        {dragging ? "Drop the PDF here" : <>Drag a PDF here, or <span className="text-brand-600">browse</span></>}
       </p>
-      <p className="mt-1 text-xs text-stone-500">PDF, Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, HTML, Markdown, CSV or text, up to {MAX_PDF_MB} MB. Scanned or image-only files can&apos;t be read; paste the text instead.</p>
+      <p className="mt-1 text-xs text-stone-500">Text-based PDFs up to {MAX_PDF_MB} MB. For scanned slides, paste the text instead.</p>
       <input
         ref={inputRef}
         type="file"
-        accept={ACCEPT}
+        accept="application/pdf,.pdf"
         className="sr-only"
         tabIndex={-1}
         onChange={(e) => take(e.target.files?.[0])}
@@ -716,9 +715,9 @@ function GenerationProgress({ progress: p }: { progress: Progress }) {
 
 const MIN_NOTES_CHARS = 200; // same minimum the server enforces
 
-/** Shows what was read out of the file, so the admin can check it before generating or copying the prompt. */
+/** Shows what was read out of the PDF, so the admin can check it before generating or copying the prompt. */
 function PdfPreview({ pdf }: { pdf: { status: string; text: string; error?: string } }) {
-  if (pdf.status === "reading") return <p className="mt-2 text-sm text-stone-500">Reading text from the file…</p>;
+  if (pdf.status === "reading") return <p className="mt-2 text-sm text-stone-500">Reading text from the PDF…</p>;
   if (pdf.status === "error")
     return <p className="mt-2 rounded-md border-2 border-line bg-rose-50 px-3 py-2 text-sm text-rose-800">{pdf.error}</p>;
   const words = pdf.text.split(/\s+/).filter(Boolean).length;
@@ -734,7 +733,7 @@ function PdfPreview({ pdf }: { pdf: { status: string; text: string; error?: stri
       </summary>
       {tooShort && (
         <p className="mx-3 mb-2 text-sm text-amber-800">
-          Very little text was found. If the file is scanned slides or images, switch to “Paste text” instead.
+          Very little text was found. If the PDF is scanned slides or images, switch to “Paste text” instead.
         </p>
       )}
       <pre className="max-h-64 overflow-auto border-t-2 border-line px-3 py-2 font-mono text-xs whitespace-pre-wrap text-stone-700">
