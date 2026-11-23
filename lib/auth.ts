@@ -4,7 +4,7 @@
  * stored in the cookie, and changing ADMIN_PASSWORD logs everyone out.
  * Uses Web Crypto so it works in proxy.ts as well as route handlers.
  */
-
+//34
 export const ADMIN_COOKIE = "qc_admin";
 export const ADMIN_COOKIE_MAX_AGE = 60 * 60 * 12; // 12 hours
 
@@ -24,14 +24,14 @@ async function hmacHex(key: string, message: string): Promise<string> {
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); // 2
   return diff === 0;
 }
 
 export async function expectedAdminToken(): Promise<string | null> {
   const pw = process.env.ADMIN_PASSWORD;
   if (!pw) return null;
-  return hmacHex(pw, "quizcheck-admin-session");
+  return hmacHex(pw, "quizcheck-admin-session"); // 1
 }
 
 export async function isValidAdminToken(token: string | undefined | null): Promise<boolean> {

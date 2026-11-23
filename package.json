@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
+    "clear": "tsx scripts/clear.ts",
+    "seed:courses": "tsx scripts/seed-courses.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

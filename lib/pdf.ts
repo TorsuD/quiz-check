@@ -1,5 +1,5 @@
 import "server-only";
-
+// 30
 /*
  * pdf-parse bundles pdf.js, which needs the browser globals DOMMatrix, Path2D and ImageData the
  * moment it loads. Node has none of them. Locally pdf.js quietly polyfills them from @napi-rs/canvas,
@@ -27,7 +27,7 @@ function loadPdfLib(): Promise<PdfLib> {
     g.ImageData ??= canvas.ImageData;
 
     const { CanvasFactory, getData } = await import("pdf-parse/worker");
-    const { PDFParse } = await import("pdf-parse");
+    const { PDFParse } = await import("pdf-parse"); // 1 next, 48
     // Load pdf.js's worker from an inline data URL, so no separate worker file has to be deployed.
     PDFParse.setWorker(getData());
     return { PDFParse, CanvasFactory };
@@ -42,6 +42,7 @@ export async function extractPdfText(data: Uint8Array): Promise<string> {
   const { PDFParse, CanvasFactory } = await loadPdfLib();
   const parser = new PDFParse({ data, CanvasFactory });
   try {
+//  CLEANS THE EXTRACTED TEXT: removes page separators, trailing whitespace, and collapses multiple blank lines to two.
     const result = await parser.getText();
     return result.text
       .replace(/\r\n/g, "\n")
