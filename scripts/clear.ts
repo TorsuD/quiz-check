@@ -17,7 +17,15 @@ for (const file of [".env.local", ".env"]) {
 
 async function main() {
   await connectDB();
-  const models = { Lecture, Question, Quiz, Participant, QuestionResponse, SurveyResponse, ExpertReview };
+  const models: Record<string, mongoose.Model<any>> = {
+    Lecture,
+    Question,
+    Quiz,
+    Participant,
+    QuestionResponse,
+    SurveyResponse,
+    ExpertReview,
+  };
   for (const [name, m] of Object.entries(models)) {
     const { deletedCount } = await m.deleteMany({});
     console.log(`${name}: removed ${deletedCount}`);
