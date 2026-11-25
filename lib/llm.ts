@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { FinishReason, GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
-
+// 23
 /**
  * Single swappable LLM module. Pick the provider with env vars:
  *   LLM_PROVIDER = "anthropic" | "openai" | "gemini"
@@ -25,7 +25,7 @@ const DEFAULT_MODELS: Record<Provider, string> = {
   openai: "gpt-4o",
   gemini: "gemini-flash-latest",
 };
-
+// next, 38
 // Models that accept Anthropic's server-side refusal fallback ("default" routing).
 const ANTHROPIC_FALLBACK_MODELS = new Set(["claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
 
@@ -40,7 +40,7 @@ export function getLLMConfig(): { provider: Provider; model: string; apiKey: str
   const model = process.env.LLM_MODEL || DEFAULT_MODELS[provider];
   return { provider, model, apiKey };
 }
-
+//81
 /** Which provider and model will be used, for display. Never includes the API key. */
 export function getLLMInfo(): { provider: string; model: string; configured: boolean } {
   const raw = (process.env.LLM_PROVIDER ?? "anthropic").toLowerCase();

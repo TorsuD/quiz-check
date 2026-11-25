@@ -5,6 +5,7 @@ import { GenerationError, excerptAppearsIn, generateQuestions, parseGeneration, 
 import { friendlyLLMError } from "@/lib/llm";
 import { Lecture, Question } from "@/lib/models";
 
+// LINE 86
 // Generation with a large model can take a minute or more.
 export const maxDuration = 300;
 
@@ -84,9 +85,11 @@ export async function POST(request: Request) {
       const send = (event: GenerateEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
       try {
         send({ type: "progress", started: 0, total: count, attempt: 1 });
+        // NEXT
         const output = await generateQuestions(title, text, count, (p) => send({ type: "progress", total: count, ...p }));
         send({ type: "saving" });
         send({ type: "done", ...(await save(output, { title, sourceType, fileName, text })) });
+        // END
       } catch (err) {
         console.error("Generation failed", err);
         const message = err instanceof Error ? err.message : "Unknown error";

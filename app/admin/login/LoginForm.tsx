@@ -8,14 +8,13 @@ export default function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function login(payload: { password: string } | { researcher: true }) {
     setBusy(true);
     setError(null);
     const res = await fetch("/api/admin/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify(payload),
     }).catch(() => null);
     if (res?.ok) {
       const next = new URLSearchParams(window.location.search).get("next");
@@ -26,6 +25,11 @@ export default function LoginForm() {
     const data = res ? await res.json().catch(() => ({})) : {};
     setError((data as { error?: string }).error ?? "Login failed.");
     setBusy(false);
+  }
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    return login({ password });
   }
 
   return (
@@ -59,6 +63,12 @@ export default function LoginForm() {
       {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
       <button type="submit" disabled={busy || !password} className="btn-primary w-full py-3">
         {busy ? "Signing in…" : "Sign in"}
+      </button>
+      <div className="flex items-center gap-3 text-xs text-stone-400">
+        <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+      </div>
+      <button type="button" disabled={busy} onClick={() => login({ researcher: true })} className="btn-secondary w-full py-3">
+        Continue as researcher
       </button>
     </form>
   );
