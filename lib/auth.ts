@@ -8,6 +8,8 @@
 export const ADMIN_COOKIE = "qc_admin";
 export const ADMIN_COOKIE_MAX_AGE = 60 * 60 * 12; // 12 hours
 
+// Turns a secret key and a message into a fixed "fingerprint" string.
+// The same inputs always give the same fingerprint, but you can't work backwards to the key.
 async function hmacHex(key: string, message: string): Promise<string> {
   const enc = new TextEncoder();
   const cryptoKey = await crypto.subtle.importKey(
@@ -21,6 +23,8 @@ async function hmacHex(key: string, message: string): Promise<string> {
   return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Checks whether two strings match without stopping early at the first difference.
+// That way an attacker can't guess the token one character at a time by timing the reply.
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;

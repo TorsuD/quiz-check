@@ -30,9 +30,11 @@ export function cohensKappa<T>(pairs: [T, T][]): number | null {
     countsA.set(a, (countsA.get(a) ?? 0) + 1);
     countsB.set(b, (countsB.get(b) ?? 0) + 1);
   }
+  // How often the two raters would agree just by luck, based on how often each used each category.
   let expected = 0;
   for (const [cat, ca] of countsA) expected += (ca / n) * ((countsB.get(cat) ?? 0) / n);
   if (expected >= 1) return null;
+  // How much better than luck they did: 1 = perfect agreement, 0 = no better than chance.
   return (observed - expected) / (1 - expected);
 }
 
@@ -53,6 +55,7 @@ function ranks(values: number[]): number[] {
   const result = new Array<number>(values.length);
   for (let i = 0; i < order.length; ) {
     let j = i;
+    // Find the run of equal values; they all share the average of their positions.
     while (j + 1 < order.length && order[j + 1][0] === order[i][0]) j++;
     const avg = (i + j) / 2 + 1;
     for (let k = i; k <= j; k++) result[order[k][1]] = avg;

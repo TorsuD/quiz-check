@@ -10,6 +10,8 @@ export async function loadQuizBundle(quizId: string) {
   const quiz = await Quiz.findById(quizId).lean();
   if (!quiz) return null;
   const questionDocs = await Question.find({ _id: { $in: quiz.questionIds } }).lean();
+  // The database returns questions in any order, so put them back in the order the quiz lists them.
+  // Questions that were deleted are simply skipped.
   const byId = new Map(questionDocs.map((q) => [String(q._id), q]));
   const questions = quiz.questionIds
     .map((id) => byId.get(String(id)))

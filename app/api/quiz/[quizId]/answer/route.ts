@@ -21,10 +21,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/quiz/[quizI
   const { quiz, participantId } = auth;
   const { questionId, selectedIndex } = parsed.data;
 
+  // Make sure the question really belongs to this quiz.
   if (!quiz.questionIds.some((id) => String(id) === questionId)) return jsonError("Question not in this quiz.", 404);
   const question = await Question.findById(questionId).lean();
   if (!question) return jsonError("Question not found.", 404);
 
+  // Builds the reply: what the student picked, whether it was right, and the explanation.
   const reveal = (r: { selectedIndex: number; isCorrect: boolean }) =>
     Response.json({
       selectedIndex: r.selectedIndex,
@@ -33,6 +35,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/quiz/[quizI
       explanation: question.explanation,
     });
 
+  // Already answered? Send back the first answer instead of saving a new one.
   const existing = await QuestionResponse.findOne({ quizId, participantId, questionId }).lean();
   if (existing) return reveal(existing);
 
@@ -47,6 +50,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/quiz/[quizI
     });
     return reveal(created);
   } catch (err) {
+    // Two clicks arrived at once and the other one saved first: return that saved answer.
     if (!isDuplicateKeyError(err)) throw err;
     const again = await QuestionResponse.findOne({ quizId, participantId, questionId }).lean();
     return again ? reveal(again) : jsonError("Could not save answer.", 500);

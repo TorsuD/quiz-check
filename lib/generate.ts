@@ -74,12 +74,14 @@ export async function generateQuestions(
     };
   };
 
+  // First try: ask the AI for questions and check they came back in the right format.
   const first = await complete(SYSTEM_PROMPT, messages, track(1));
   const firstParsed = parseGeneration(first.text);
   if (firstParsed.ok) {
     return { questions: firstParsed.questions, provider: first.provider, model: first.model, attempts: 1 };
   }
 
+  // Second try: show the AI its own answer, tell it what was wrong, and ask it to fix it.
   const retryMessages: ChatTurn[] = [
     ...messages,
     { role: "assistant", content: first.text || "(empty response)" },
@@ -91,6 +93,7 @@ export async function generateQuestions(
   if (secondParsed.ok) {
     return { questions: secondParsed.questions, provider: second.provider, model: second.model, attempts: 2 };
   }
+  // Both tries failed, so give up and tell the admin.
   throw new GenerationError(
     `The model returned invalid output twice. Last problem: ${secondParsed.problem} Please try again, or reduce the number of questions.`,
   );
